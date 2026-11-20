@@ -144,6 +144,8 @@ class ConfigPaie(BaseModel):
     # Un libellé que mas range mal : un mot du libellé -> sa nature (base, mensuelle, treizieme, rappel, variable,
     # interessement, exceptionnelle, frais, cet, absence, stage, autre)
     natures: dict[str, str] = Field(default_factory=dict)
+    # Une cotisation que mas range mal : un mot du libellé -> sa famille (retraite, sante, chomage, csg, autre)
+    familles: dict[str, str] = Field(default_factory=dict)
     # Ce que ton employeur t'a annoncé, comparé aux bulletins (voir config.example.yaml)
     annonces: list[dict] = Field(default_factory=list)
     hausse_janvier: float | None = None    # prévision ; vide : la médiane de tes trois dernières années

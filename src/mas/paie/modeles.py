@@ -13,6 +13,14 @@ class Ligne:
 
 
 @dataclass
+class Cotisation:
+    """Une ligne de cotisation d'un bulletin PDF (le classeur n'en donne que le total)."""
+    libelle: str
+    salariale: float            # retenue sur ton salaire, moins ce qui t'est remboursé
+    patronale: float = 0.0      # ce que ton employeur paie en plus, pour toi
+
+
+@dataclass
 class Bulletin:
     mois: str                   # AAAA-MM
     lignes: list[Ligne]
@@ -27,6 +35,8 @@ class Bulletin:
     fichier: str | None = None
     retenues_apres_net: list[Ligne] = field(default_factory=list)   # PDF : lignes après le net social
     taux_neutre: bool = False   # PDF : prélèvement au taux non personnalisé (grille de l'administration)
+    detail_cotisations: list[Cotisation] = field(default_factory=list)   # PDF : chaque ligne de cotisation
+    patronal: float | None = None   # PDF : total des cotisations de l'employeur
 
     @property
     def annee(self) -> int:

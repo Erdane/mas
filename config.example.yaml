@@ -117,6 +117,7 @@ paie:
   natures: {}                    # un libellé mal rangé : un mot du libellé -> sa nature
   #  PRIME DE VACANCES: treizieme   # (base, mensuelle, treizieme, rappel, variable, interessement, exceptionnelle,
   #                                 #  frais, cet, absence, stage, autre)
+  familles: {}                   # une cotisation mal rangée : un mot du libellé -> retraite, sante, chomage, csg ou autre
   annonces: []                   # ce que ton employeur t'a annoncé, comparé à tes bulletins
   #  - mois: 2026-01
   #    augmentation: 1.5          # en %, sur le salaire de base, à partir de ce mois

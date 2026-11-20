@@ -171,6 +171,69 @@ def test_calendrier_et_mois_creux(donnees):
     assert 1 in cal["mois_creux"] and 4 not in cal["mois_creux"] and cal["net_ordinaire"] > 0
 
 
+def test_les_primes_en_plus_du_salaire_de_base(donnees):
+    p24, p25 = A.primes(donnees.emploi)
+    # 2024 : 3 % + 5 % de 2 000 € chaque mois, un 13e mois de 2 000 €, 1 500 € de part variable en avril
+    assert p24["base"] == 24000 and p24["natures"]["mensuelle"] == 1920 and p24["natures"]["treizieme"] == 2000
+    assert p24["natures"]["variable"] == 1500 and p24["total"] == 5420 and p24["part"] == 22.6 and p24["rappels"] == 0
+    assert 0 < p24["net_estime"] < p24["total"]
+    lignes = {l["libelle"].upper(): l for l in p24["lignes"]}
+    assert lignes["PRIME DE POSTE"]["total"] == 1200 and len(lignes["PRIME DE POSTE"]["mois"]) == 12
+    assert len(lignes["GRATIFICATION FIN D'ANNÉE"]["mois"]) == 3
+    # 2025 : la hausse d'avril rattrapée sur trois mois, comptée à part, et en dernier dans le détail
+    assert p25["rappels"] == 120 and p25["lignes"][-1]["nature"] == "rappel"
+
+
+@pytest.mark.parametrize("a, b, meme", [
+    ("Prime Fixe", "PRIME FIXE FJ", True), ("Prime Engagement", "PRIME ENGAGT FJ", True),
+    ("IND BYOD téléphonie MOIS ANTER", "IND BYOD TELEPHONI EXER ANTER", True),
+    ("PRIME EXCEP 2022", "PRIME EXCEP 2022 MOIS ANTER", True),
+    ("INTERESSEMENT", "COMPL INTERESSEMENT", False), ("PRIME FIXE", "PRIME DE POSTE", False), ("PRIME VARIABLE", "REMU PERF", False),
+])
+def test_la_meme_prime_sous_deux_libelles(a, b, meme):
+    assert A.meme_ligne(a, b) is meme
+
+
+def test_une_prime_lue_dans_le_pdf_puis_dans_le_classeur_n_a_qu_une_ligne():
+    def mois(m, libelle):
+        return Bulletin(m, [Ligne("SALAIRE DE BASE", 2000.0, "base"), Ligne(libelle, 100.0, "mensuelle")], 440.0, 1660.0, 80.0, "pdf")
+    [p] = A.primes([mois("2026-01", "PRIME FIXE FJ"), mois("2026-02", "Prime Fixe"), mois("2026-03", "Prime Fixe")])
+    [ligne] = p["lignes"]
+    assert ligne["libelle"] == "Prime Fixe" and ligne["total"] == 300 and ligne["mois"] == ["2026-01", "2026-02", "2026-03"]
+
+
+def test_le_detail_des_cotisations_d_un_bulletin_pdf():
+    b = lire_bulletin(bulletin_recent(), "mars.pdf")
+    assert [(c.libelle, c.salariale, c.patronale) for c in b.detail_cotisations] == [
+        ("COT VIEILLESSE", 200.0, 400.0), ("RET SUP T2", -1.5, -3.0), ("ALLOCATIONS FAMILIALES", 0.0, 69.0)]
+    assert b.patronal == 900.0
+    [a] = A.cotisations([b])
+    d = a["detail"]
+    assert d["mois"] == 1 and d["familles"] == {"retraite": {"salariale": 198.5, "patronale": 397.0},
+                                                "autre": {"salariale": 0.0, "patronale": 69.0}}
+    assert d["patronal"] == 900.0 and d["cout_employeur"] == round(A.remuneration(b) + 900.0, 2)
+
+
+@pytest.mark.parametrize("libelle, famille", [
+    ("CSG DED", "csg"), ("CSG/CRDS NON DED", "csg"), ("COT VIEILLESSE", "retraite"), ("RETRAITE COMPL T1", "retraite"),
+    ("MALADIE", "sante"), ("PREVOYANCE DECES", "sante"), ("COT SPE VIEIL", "retraite"), ("COTIS COMP INVAL", "sante"), ("ASSURANCE CHOMAGE", "chomage"), ("ALLOCATIONS FAMILIALES", "autre"),
+])
+def test_les_familles_de_cotisations(libelle, famille):
+    from mas.paie.natures import famille_de
+    assert famille_de(libelle) == famille
+
+
+def test_une_famille_corrigee_dans_la_config():
+    from mas.paie.natures import famille_de
+    assert famille_de("COTISATION CAISSE XYZ") == "autre"
+    assert famille_de("COTISATION CAISSE XYZ", {"caisse xyz": "sante"}) == "sante"
+
+
+def test_les_cotisations_d_un_classeur_n_ont_que_le_total(donnees):
+    c24 = A.cotisations(donnees.emploi)[0]
+    assert c24["detail"] is None and c24["cotisations"] > 0 and c24["part_cotisations"] > 0 and c24["impot_par_mois"] > 0
+
+
 def test_le_taux_neutre_et_un_changement_de_taux():
     bs = []
     for i, taux in enumerate([7.5, 13.8, 7.5, 5.9, 5.9, 5.9, 6.8, 6.8]):
@@ -220,7 +283,7 @@ def budget_factice(mois_debut=2025, nb=12):
 
 def test_la_page_des_bulletins_et_ses_donnees(analyse):
     page_html = construire_page(analyse)
-    assert "Tes fiches de paie" in page_html and "None" not in page_html and "« " not in page_html.split("<script")[0]
+    assert "Tes fiches de paie" in page_html and "Tes primes, en détail" in page_html and "Chaque année, en euros" in page_html and "None" not in page_html and "« " not in page_html.split("<script")[0]
     paie = donnees_paie(analyse)
     assert paie["format"] == "mas-paie/1" and len(paie["bulletins"]) == 24 and paie["prevision"]
     json.dumps(paie)

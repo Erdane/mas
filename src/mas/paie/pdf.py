@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .modeles import Bulletin, Ligne
+from .modeles import Bulletin, Cotisation, Ligne
 from .natures import nature_de, normaliser
 
 NOMBRE = re.compile(r"^-?\d+,\d{2,3}-?$")
@@ -115,7 +115,7 @@ def analyser_lignes(pages: list[dict], colonnes: Colonnes | None = None) -> dict
     col = colonnes or Colonnes()
     r = {"periode": None, "lignes": [], "apres_net": [], "brut": None, "net_social": None, "cotisations": None,
          "remboursements": 0.0, "net_imposable": None, "taux_pas": None, "impot": None, "net_avant_impot": None,
-         "net_paye": None, "pas_libelle": ""}
+         "net_paye": None, "pas_libelle": "", "detail_cotisations": [], "patronal": None}
     etape = "gains"
     commence = False          # le tableau commence au premier code de rubrique ou au salaire de base
     # Un bulletin qui numérote ses rubriques : une ligne sans code n'est pas une ligne de paie (l'en-tête répété en
@@ -155,6 +155,7 @@ def analyser_lignes(pages: list[dict], colonnes: Colonnes | None = None) -> dict
             if cle_lib.startswith("TOTAL COTISATIONS") or cle_lib.startswith("TOTAL DES COTISATIONS"):
                 # Le total imprime les cotisations remboursées dans la colonne des gains
                 r["cotisations"] = round(par_colonne.get("retenue", 0.0) - par_colonne.get("gain", r["remboursements"]), 2)
+                r["patronal"] = par_colonne.get("patronal")
                 etape = "apres"
                 continue
             if LIGNE_PAS.search(cle_lib) and "retenue" in par_colonne:
@@ -170,6 +171,11 @@ def analyser_lignes(pages: list[dict], colonnes: Colonnes | None = None) -> dict
             # gain ou une retenue (un encart d'information au-dessus du tableau n'en est pas une)
             commence = commence or ((bool(code) or bool(LIGNE_BASE.search(cle_lib)))
                                     and ("gain" in par_colonne or "retenue" in par_colonne))
+            if (etape == "cotisations" and libelle and "patronal" in par_colonne and "gain" not in par_colonne
+                    and "retenue" not in par_colonne and (code or not avec_codes)):
+                # payée par l'employeur seul (allocations familiales, accidents du travail…) : rien de retenu sur toi
+                r["detail_cotisations"].append((libelle, 0.0, round(par_colonne["patronal"], 2)))
+                continue
             if not commence or not libelle or ("gain" not in par_colonne and "retenue" not in par_colonne):
                 continue
             if avec_codes and not code:
@@ -179,6 +185,8 @@ def analyser_lignes(pages: list[dict], colonnes: Colonnes | None = None) -> dict
                 etape = "cotisations"
                 if "gain" in par_colonne:           # une cotisation remboursée (régularisation de retraite…)
                     r["remboursements"] += par_colonne["gain"]
+                r["detail_cotisations"].append((libelle, round(par_colonne.get("retenue", 0.0) - par_colonne.get("gain", 0.0), 2),
+                                                round(par_colonne.get("patronal", 0.0), 2)))
                 continue
             montant = par_colonne["gain"] if "gain" in par_colonne else -par_colonne["retenue"]
             r["lignes" if etape == "gains" else "apres_net"].append((code, libelle, round(montant, 2)))
@@ -209,4 +217,6 @@ def lire_bulletin(pages: list[dict], fichier: str, corrections: dict[str, str] |
     return Bulletin(mois=r["periode"], lignes=paie + apres, cotisations=cotisations, net_avant_impot=net_avant,
                     impot=r["impot"] or 0.0, source="pdf", net_imposable=r["net_imposable"], taux_pas=r["taux_pas"],
                     net_social=r["net_social"], brut_bulletin=r["brut"], fichier=fichier, retenues_apres_net=apres,
-                    taux_neutre=bool(re.search(r"\bNN\b|NON PERSO|NEUTRE", normaliser(r["pas_libelle"]))))
+                    taux_neutre=bool(re.search(r"\bNN\b|NON PERSO|NEUTRE", normaliser(r["pas_libelle"]))),
+                    detail_cotisations=[Cotisation(lib, sal, pat) for lib, sal, pat in r["detail_cotisations"]],
+                    patronal=r["patronal"])

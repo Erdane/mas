@@ -94,6 +94,7 @@ def bulletin_recent(mois="03", annee="2026", avec_identite=False):
         ligne(375, "MBR", "MONTANT BRUT", ("2000,00", 503)),
         ligne(418, "870", "COT VIEILLESSE", ("2000,00", 327), ("10,00", 368), ("200,00", 435), ("400,00", 571)),
         ligne(426, "8AO", "RET SUP T2", ("-100,00", 327), ("0,70", 368), ("1,50", 503), ("-3,00", 571)),
+        ligne(430, "9AF", "ALLOCATIONS FAMILIALES", ("2000,00", 327), ("3,45", 368), ("69,00", 571)),   # employeur seul
         ligne(435, "", "TOTAL COTISATIONS ET CONTRIBUTIONS", ("440,00", 435), ("1,50", 503), ("900,00", 571)),
         ligne(450, "MNS", "MONTANT NET SOCIAL", ("1561,50", 503)),
         ligne(460, "RNS", "REGUL NET SOCIAL JANVIER", ("50,00", 435)),

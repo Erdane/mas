@@ -364,7 +364,7 @@ reliées par un menu commun :
 | Page | Ce qu'elle montre |
 |---|---|
 | `rapport_X.html` : **Ton budget** | la page de toujours (dépenses, catégories, récurrences, où économiser…) |
-| `rapport_X_paie.html` : **Tes fiches de paie** | ton pouvoir d'achat (indice des prix de l'INSEE), le calendrier de tes primes, le net d'un mois sans prime, ce que prennent cotisations et impôt (et les changements de taux), chaque augmentation et son rappel, les règles de ta paie vérifiées mois par mois (primes en pourcentage du salaire de base, 13e mois), ce que ton employeur t'a annoncé, les mois qui viennent, ton compte épargne temps |
+| `rapport_X_paie.html` : **Tes fiches de paie** | ton pouvoir d'achat (indice des prix de l'INSEE), le calendrier de tes primes, le net d'un mois sans prime, tes primes en détail (en plus du salaire de base, par année et ligne par ligne), ce que prennent cotisations et impôt en euros (et les changements de taux), où vont tes cotisations famille par famille et ce que paie ton employeur en plus, chaque augmentation et son rappel, les règles de ta paie vérifiées mois par mois (primes en pourcentage du salaire de base, 13e mois), ce que ton employeur t'a annoncé, les mois qui viennent, ton compte épargne temps |
 | `rapport_X_croise.html` : **Salaire et budget** | ce que ton salaire laisse après tes dépenses mois par mois, mois ordinaires contre mois de prime, le net de chaque bulletin contre le virement reçu, salaire et dépenses d'une année sur l'autre (sur les mêmes mois), les douze mois qui viennent |
 
 **Anonymisés avant d'être lus.** Chaque bulletin passe par le même anonymiseur que tes relevés, avec le même coffre :
@@ -377,7 +377,8 @@ tout se calcule sur ton PC, et seul l'indice des prix est téléchargé (le mêm
 **Lecture.** Le bulletin est un tableau : base, taux, retenue, gain, part employeur. Le texte seul ne dit pas dans
 quelle colonne tombe un montant : mas lit la position de chaque mot, et calibre les colonnes sur le bulletin lui-même
 (le salaire de base dans les gains, le total des cotisations dans les retenues, la ligne d'impôt). À défaut,
-`paie.colonnes` les règle. Un libellé mal rangé se corrige dans `paie.natures` (un mot du libellé, puis sa nature).
+`paie.colonnes` les règle. Un libellé mal rangé se corrige dans `paie.natures` (un mot du libellé, puis sa nature) ; une cotisation mal rangée,
+dans `paie.familles` (un mot du libellé, puis retraite, sante, chomage, csg ou autre).
 
 **Un classeur en complément.** `paie.classeur` : un classeur Excel avec une feuille « Brut AAAA » (une colonne par
 ligne de paie, puis « Cotisations ») et une feuille « Net AAAA » (net avant et après impôt) par année. Il sert pour les

@@ -85,7 +85,7 @@ def _barre(parts: list[tuple[str, float, str, str]], total: float) -> str:
     """Une barre empilée : (classe, valeur, libellé, détail)."""
     segs = "".join(f'<span class="seg {c}" style="flex-grow:{max(v, 0):.2f}" title="{e(l)} : {e(d)}"></span>'
                    for c, v, l, d in parts if v > 0)
-    return f'<div class="barre" role="img" aria-label="{e(" ; ".join(f"{l} {d}" for _, v, l, d in parts if v > 0))}">{segs}</div>'
+    return f'<div class="barre" role="img" aria-label="{e(" ; ".join(f"{l} {d}" for _, v, l, d in parts if v > 0 and l))}">{segs}</div>'
 
 
 # --- les sections -----------------------------------------------------------------------------------------------
@@ -234,6 +234,148 @@ def _calendrier(r: dict) -> str:
                     "Ton salaire n'est pas le même tous les mois : les primes arrivent toujours aux mêmes moments.")
 
 
+NOM_PRIME = {"mensuelle": "Primes du mois", "treizieme": "13e mois", "variable": "Part variable",
+             "interessement": "Intéressement", "exceptionnelle": "Exceptionnelles", "rappel": "Rappel d'augmentation"}
+MOIS_COURTS = ("janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc.")
+
+
+def _quand(mois: list[str], nb_mois: int) -> str:
+    if len(mois) >= nb_mois:
+        return "chaque mois"
+    if len(mois) > 4:
+        return f"{len(mois)} mois"
+    return ", ".join(MOIS_COURTS[int(m[5:7]) - 1] for m in sorted(mois))
+
+
+def _primes(r: dict) -> str:
+    annees = r["primes"]
+    if not annees or not any(a["total"] for a in annees):
+        return ""
+    sortes = [n for n in A.PRIMES if any(a["natures"][n] for a in annees)]
+    classe = {n: c for n, _, c in COMPOSITION}
+    faits = []
+    completes = [a for a in annees if a["nb_mois"] == 12]
+    if completes:
+        a = completes[-1]
+        faits.append(f"<li>En {a['annee']}, <strong>{eur(a['total'], 0)} en plus de ton salaire de base</strong> "
+                     f"({eur(a['base'], 0)}) : {pct(a['part'], 0)} de plus, {eur(a['par_mois'], 0)} par mois en moyenne"
+                     + (f", environ <strong>{eur(a['net_estime'], 0)} une fois cotisations et impôt retirés</strong>" if a["net_estime"] else "")
+                     + ".</li>")
+    if annees[-1]["nb_mois"] < 12:
+        a = annees[-1]
+        dernier = r["donnees"].emploi[-1].mois
+        faits.append(f"<li>En {a['annee']}, jusqu'en {mois_lisible(dernier)} : déjà <strong>{eur(a['total'], 0)}</strong> "
+                     f"en plus du salaire de base, {pct(a['part'], 0)} de plus.</li>")
+    toutes = [(a["annee"], l) for a in annees for l in a["lignes"] if l["nature"] != "rappel"]
+    if toutes:
+        an, l = max(toutes, key=lambda x: x[1]["total"])
+        faits.append(f"<li>La ligne la plus forte : <strong>{e(l['libelle'])}</strong>, {eur(l['total'], 0)} en {an} "
+                     f"({NOM_PRIME[l['nature']].lower()}).</li>")
+    plus_haut = max(a["total"] for a in annees) or 1
+    barres = []
+    for a in annees:
+        parts = [(classe[n], a["natures"][n], NOM_PRIME[n], eur(a["natures"][n], 0)) for n in sortes]
+        parts.append(("vide", plus_haut - a["total"], "", ""))
+        barres.append(f'<div class="ligne-barre"><span class="an">{a["annee"]}{"*" if a["nb_mois"] < 12 else ""}</span>'
+                      f'{_barre(parts, plus_haut)}<span class="valeur">{eur(a["total"], 0)}'
+                      f'<small>{pct(a["part"], 0) if a["part"] is not None else ""} du salaire de base</small></span></div>')
+    legende = "".join(f'<li><span class="pastille {classe[n]}"></span>{NOM_PRIME[n]}</li>' for n in sortes)
+    entetes = ["Année", "Salaire de base", *[NOM_PRIME[n] for n in sortes], "En plus du salaire", "Soit",
+               "En net, environ"]
+    lignes = [[f"{a['annee']}{'*' if a['nb_mois'] < 12 else ''}", eur(a["base"], 0), *[eur(a["natures"][n], 0) for n in sortes],
+               f"<strong>{eur(a['total'], 0)}</strong>", f"+{pct(a['part'], 0)}" if a["part"] is not None else "",
+               eur(a["net_estime"], 0) if a["net_estime"] else ""] for a in annees]
+    tableau = _tableau(entetes, lignes, [""] + ["num"] * (len(entetes) - 1))
+    details = []
+    for i, a in enumerate(reversed(annees)):
+        if not a["lignes"]:
+            continue
+        rangs = [[e(l["libelle"]), NOM_PRIME[l["nature"]], _quand(l["mois"], a["nb_mois"]), eur(l["total"])] for l in a["lignes"]]
+        details.append(f"<details{' open' if i == 0 else ''}><summary>{a['annee']} : le détail ligne par ligne "
+                       f"({eur(a['total'], 0)}{', plus ' + eur(a['rappels'], 0) + ' de rappels' if a['rappels'] else ''})</summary>"
+                       + _tableau(["Ligne du bulletin", "Sorte", "Versée", "Total de l'année"], rangs, ["", "", "", "num"]) + "</details>")
+    partiel = next((a for a in annees if a["nb_mois"] < 12), None)
+    note = ('<p class="note">Montants bruts, comme sur tes bulletins. « En net, environ » : au taux de cotisations et d\'impôt '
+            "moyen de l'année ; l'intéressement placé sur un plan d'épargne n'est pas imposé, il vaut donc un peu plus. "
+            "Les rappels rattrapent une augmentation de salaire sur les mois passés : ce n'est pas une prime, ils sont comptés à part, dans le détail de chaque année."
+            + (f" * {partiel['annee']} : {partiel['nb_mois']} mois." if partiel else "") + "</p>")
+    return _section("t-primes", "Tes primes, en détail",
+                    f'<ul class="points">{"".join(faits)}</ul><h3>Chaque année</h3>{"".join(barres)}<ul class="legende">{legende}</ul>'
+                    + tableau + "<h3>Ligne par ligne</h3>" + "".join(details) + note,
+                    "Tout ce que tu as gagné en plus de ton salaire de base : primes du mois, 13e mois, part variable, "
+                    "intéressement et primes exceptionnelles.")
+
+
+FAMILLE_CLASSE = {"retraite": "c1", "sante": "c3", "chomage": "c5", "csg": "c4", "autre": "ca"}
+NOM_FAMILLE = {"retraite": "Retraite", "sante": "Santé et prévoyance", "chomage": "Chômage", "csg": "CSG et CRDS",
+               "autre": "Autres (famille, accidents du travail, formation…)"}
+
+
+def _chiffres_impots(r: dict) -> str:
+    """Les chiffres de chaque année : rémunération, cotisations, impôt, CET, ce qui te reste, et les parts."""
+    annees = r["cotisations"]
+    faits = []
+    complete = next((a for a in reversed(annees) if a["nb_mois"] == 12), None)
+    if complete:
+        a = complete
+        faits.append(f"<li>En {a['annee']}, sur <strong>{eur(a['remuneration'], 0)}</strong> de rémunération brute : "
+                     f"<strong>{eur(a['cotisations'], 0)} de cotisations</strong> ({eur(a['cotisations_par_mois'], 0)} par mois) et "
+                     f"<strong>{eur(a['impot'], 0)} d'impôt</strong> ({eur(a['impot_par_mois'], 0)} par mois"
+                     + (f", un taux moyen de {pct(a['taux_impot'])}" if a["taux_impot"] else "") + ").</li>")
+        d = a["detail"]
+        if d and d["mois"] == 12 and d["patronal"] > 0:
+            faits.append(f"<li>Ton employeur a payé en plus <strong>{eur(d['patronal'], 0)} de cotisations patronales</strong> : "
+                         f"ton travail lui a coûté <strong>{eur(d['cout_employeur'], 0)}</strong> pour {eur(d['remuneration'], 0)} "
+                         f"de rémunération brute. Sur ce coût total, tu as touché {pct(100 * a['pour_toi'] / d['cout_employeur'], 0)}.</li>")
+    if annees[-1]["nb_mois"] < 12:
+        a = annees[-1]
+        faits.append(f"<li>En {a['annee']}, sur {a['nb_mois']} mois : {eur(a['cotisations'], 0)} de cotisations et "
+                     f"{eur(a['impot'], 0)} d'impôt, soit {eur(a['impot_par_mois'], 0)} d'impôt par mois en moyenne.</li>")
+    entetes = ["Année", "Rémunération brute", "Cotisations", "Impôt", "Épargne temps", "Pour toi", "Part des cotisations",
+               "Taux d'impôt moyen"]
+    lignes = [[f"{a['annee']}{'*' if a['nb_mois'] < 12 else ''}", eur(a["remuneration"], 0), eur(a["cotisations"], 0),
+               eur(a["impot"], 0), eur(a["cet"], 0) if a["cet"] else "", f"<strong>{eur(a['pour_toi'], 0)}</strong>",
+               pct(a["part_cotisations"]) if a["part_cotisations"] is not None else "",
+               pct(a["taux_impot"]) if a["taux_impot"] is not None else ""] for a in annees]
+    return (f'<ul class="points">{"".join(faits)}</ul><h3>Chaque année, en euros</h3>'
+            + _tableau(entetes, lignes, [""] + ["num"] * 7)
+            + '<p class="note">« Pour toi » : le net payé, hors frais remboursés. Taux d\'impôt moyen : l\'impôt prélevé divisé par '
+              "le net imposable (estimé pour les mois saisis dans le classeur). * Année en cours.</p>")
+
+
+def _ou_vont_les_cotisations(r: dict) -> str:
+    annees = [a for a in r["cotisations"] if a["detail"]]
+    if not annees:
+        return ""
+    plus_haut = max(sum(f["salariale"] for f in a["detail"]["familles"].values()) for a in annees) or 1
+    barres, details = [], []
+    for a in annees:
+        d = a["detail"]
+        total = sum(f["salariale"] for f in d["familles"].values())
+        parts = [(FAMILLE_CLASSE[f], d["familles"][f]["salariale"], NOM_FAMILLE[f], eur(d["familles"][f]["salariale"], 0))
+                 for f in FAMILLE_CLASSE if f in d["familles"]]
+        parts.append(("vide", plus_haut - total, "", ""))
+        mois = "" if d["mois"] == a["nb_mois"] else f" ({d['mois']} mois)"
+        barres.append(f'<div class="ligne-barre"><span class="an">{a["annee"]}</span>{_barre(parts, plus_haut)}'
+                      f'<span class="valeur">{eur(total, 0)}<small>{e(mois.strip(" ()") or "toute l’année")}</small></span></div>')
+        familles = [[NOM_FAMILLE[f], eur(d["familles"][f]["salariale"]), eur(d["familles"][f]["patronale"]),
+                     eur(d["familles"][f]["salariale"] + d["familles"][f]["patronale"])]
+                    for f in FAMILLE_CLASSE if f in d["familles"]]
+        familles.append(["<strong>Total</strong>", f"<strong>{eur(total)}</strong>", f"<strong>{eur(d['patronal'])}</strong>",
+                         f"<strong>{eur(total + d['patronal'])}</strong>"])
+        rangs = [[e(l["libelle"]), NOM_FAMILLE[l["famille"]], eur(l["salariale"]), eur(l["patronale"])] for l in d["lignes"]]
+        details.append(f"<details{' open' if a is annees[-1] and d['mois'] == a['nb_mois'] else ''}><summary>{a['annee']}{mois} : "
+                       f"{eur(total, 0)} de ta part, {eur(d['patronal'], 0)} de celle de ton employeur</summary>"
+                       + _tableau(["Famille", "Ta part", "Part de ton employeur", "Total"], familles, ["", "num", "num", "num"])
+                       + _tableau(["Ligne du bulletin", "Famille", "Ta part", "Employeur"], rangs, ["", "", "num", "num"])
+                       + "</details>")
+    legende = "".join(f'<li><span class="pastille {c}"></span>{NOM_FAMILLE[f]}</li>' for f, c in FAMILLE_CLASSE.items())
+    return ("<h3>Où vont tes cotisations</h3>" + "".join(barres) + f'<ul class="legende">{legende}</ul>' + "".join(details)
+            + '<p class="note">Lu ligne par ligne dans tes bulletins PDF ; ton classeur ne donne que le total, d\'où les années '
+              "partielles. Une cotisation remboursée (régularisation) vient en moins. Les familles sont reconnues d'après le "
+              "libellé : une ligne mal rangée finit dans « Autres ».</p>")
+
+
 def _impots(r: dict) -> str:
     imp = r["impots"]
     lignes = []
@@ -264,7 +406,8 @@ def _impots(r: dict) -> str:
     note = (f'<p class="note">Les taux de {mois_lisible(estimes[0]["mois"])} à {mois_lisible(estimes[-1]["mois"])} viennent de ton '
             "classeur, qui n'a pas le net imposable : ils sont estimés à partir des bulletins précédents.</p>" if estimes else "")
     return _section("t-imp", "Impôts et cotisations",
-                    "<h3>Sur 100 € gagnés</h3>" + "".join(lignes) + legende + "<h3>Ton taux d'impôt</h3>" + courbe
+                    _chiffres_impots(r) + "<h3>Sur 100 € gagnés</h3>" + "".join(lignes) + legende
+                    + _ou_vont_les_cotisations(r) + "<h3>Ton taux d'impôt</h3>" + courbe
                     + "<ul class=\"points\">" + "".join(textes) + "</ul>" + note,
                     "Entre ce que ton employeur te verse et ce qui arrive sur ton compte : les cotisations (retraite, santé, "
                     "chômage…), l'impôt prélevé à la source, et ce que tu mets de côté sur ton CET.")
@@ -442,7 +585,7 @@ def _insecables(fragment: str) -> str:
 
 def construire_page(r: dict, menu: str = "") -> str:
     """La page des bulletins. `menu` : le menu commun aux pages du rapport (navigation.py)."""
-    corps = (_tete(r) + _a_regarder(r) + _pouvoir_achat(r) + _calendrier(r) + _impots(r) + _annonce(r) + _classeur(r)
+    corps = (_tete(r) + _a_regarder(r) + _pouvoir_achat(r) + _calendrier(r) + _primes(r) + _impots(r) + _annonce(r) + _classeur(r)
              + _prevision(r) + _cet(r) + _pied(r))
     corps = _insecables(corps)
     return ('<!doctype html>\n<html lang="fr">\n<head>\n<meta charset="utf-8">\n'
@@ -528,6 +671,7 @@ td.etat{width:2em;text-align:center}
 .pastille.c4,.seg.c4{background:var(--c4)}.pastille.c5,.seg.c5{background:var(--c5)}.pastille.c6,.seg.c6{background:var(--c6)}
 .pastille.ca,.seg.ca{background:var(--ca)}.pastille.cb,.seg.cb{background:var(--cb)}.pastille.cc,.seg.cc{background:var(--cc)}
 .pastille.ci,.seg.ci{background:var(--ci)}
+.seg.vide{background:transparent}
 .ligne-barre{display:grid;grid-template-columns:3.5em 1fr minmax(7em,auto);align-items:center;gap:12px;margin-top:10px}
 .ligne-barre .an{font-weight:600;color:var(--encre-2)}
 .ligne-barre .valeur{text-align:right;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;line-height:1.2}

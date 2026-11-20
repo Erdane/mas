@@ -96,7 +96,8 @@ def analyser(config, coffre, rafraichir_prix: bool | None = None, progression=No
     p = config.paie
     return {
         "donnees": d, "augmentations": augs, "regles": A.regles_pourcentage(d.emploi), "treizieme": A.treizieme(d.emploi),
-        "calendrier": A.calendrier(d.emploi), "impots": A.impots(d.emploi), "par_annee": A.par_annee(d.emploi),
+        "calendrier": A.calendrier(d.emploi), "impots": A.impots(d.emploi), "par_annee": A.par_annee(d.emploi), "primes": A.primes(d.emploi),
+        "cotisations": A.cotisations(d.emploi, p.familles),
         "pouvoir_achat": A.pouvoir_achat(d.emploi, ipc, augs), "cet": A.cet(d.emploi),
         "prevision": prevoir(d.emploi, p.hausse_janvier, p.hausse_avril),
         "annonces": verifier(d.emploi, p.annonces), "source_ipc": source_ipc,

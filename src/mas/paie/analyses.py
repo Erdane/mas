@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 
 from .inflation import indice_au
 from .modeles import Bulletin
-from .natures import NATURES, normaliser
+from .natures import FAMILLES, NATURES, famille_de, normaliser
 
 EXTRAS = ("treizieme", "variable", "interessement", "exceptionnelle", "rappel")
 SEUIL_EXTRA = 50.0
@@ -197,6 +197,72 @@ def calendrier(bulletins: list[Bulletin]) -> dict:
             "net_ordinaire": round(statistics.median(ordinaires), 2) if ordinaires else None}
 
 
+# --- les primes ----------------------------------------------------------------------------------------------------
+
+PRIMES = ("mensuelle", "treizieme", "variable", "interessement", "exceptionnelle")
+MARQUES = {"MOIS", "ANTER", "EXER", "EXERCICE", "RAPPEL", "REGUL"}
+
+
+def _mots(libelle: str) -> list[str]:
+    return [m for m in re.split(r"[^A-Z0-9]+", normaliser(libelle)) if m and m not in MARQUES]
+
+
+def meme_ligne(a: str, b: str) -> bool:
+    """Deux libellés de la même prime, l'un abrégé ou complété : « Prime Fixe » et « PRIME FIXE FJ », « Prime
+    Engagement » et « PRIME ENGAGT FJ ». Les mots du plus court ouvrent le plus long, dans l'ordre, chacun au moins
+    par ses quatre premières lettres ; « MOIS ANTER », « EXER ANTER »… ne comptent pas."""
+    court, long_ = sorted((_mots(a), _mots(b)), key=len)
+    if not court:
+        return False
+    for x, y in zip(court, long_):
+        n = min(len(x), len(y))
+        commun = next((i for i in range(n) if x[i] != y[i]), n)
+        if commun < min(4, n) or (n < 4 and x != y):
+            return False
+    return True
+
+
+def primes(bulletins: list[Bulletin]) -> list[dict]:
+    """Ce que tu as touché en plus de ton salaire de base, chaque année : par sorte de prime, puis ligne par ligne
+    (le même libellé additionné sur l'année). Montants bruts. Les rappels d'augmentation sont comptés à part : ils
+    rattrapent du salaire de base, ce ne sont pas des primes. « Net » : estimé au taux de l'année (ce qui reste de
+    la rémunération une fois cotisations et impôt retirés)."""
+    res = []
+    for an in par_annee(bulletins):
+        mois = [b for b in bulletins if b.annee == an["annee"]]
+        natures = {n: an["natures"][n] for n in PRIMES}
+        total = round(sum(natures.values()), 2)
+        lignes: dict[tuple[str, str], dict] = {}
+        for b in mois:
+            for l in b.lignes:
+                if l.nature in (*PRIMES, "rappel") and l.montant:
+                    x = lignes.setdefault((l.nature, normaliser(l.libelle)),
+                                          {"nature": l.nature, "libelle": l.libelle, "total": 0.0, "mois": []})
+                    x["total"] += l.montant
+                    if b.mois not in x["mois"]:
+                        x["mois"].append(b.mois)
+        # Un mois lu dans le PDF, un autre dans le classeur : la même prime sous deux libellés, réunie sous le plus fréquent
+        reunies: list[dict] = []
+        for x in sorted(lignes.values(), key=lambda x: (-len(x["mois"]), -len(x["libelle"]))):
+            cible = next((y for y in reunies if y["nature"] == x["nature"] and meme_ligne(y["libelle"], x["libelle"])), None)
+            if cible is None:
+                reunies.append(x)
+            else:
+                cible["total"] += x["total"]
+                cible["mois"] = sorted({*cible["mois"], *x["mois"]})
+        lignes = {(x["nature"], x["libelle"]): x for x in reunies}
+        reste = (an["net_paye"] - an["frais"]) / an["remuneration"] if an["remuneration"] > 0 else None
+        res.append({
+            "annee": an["annee"], "nb_mois": an["nb_mois"], "base": an["natures"]["base"], "natures": natures,
+            "total": total, "rappels": an["natures"]["rappel"],
+            "part": round(100 * total / an["natures"]["base"], 1) if an["natures"]["base"] > 0 else None,
+            "par_mois": round(total / an["nb_mois"], 2), "net_estime": round(total * reste, 2) if reste else None,
+            "lignes": sorted(({**x, "total": round(x["total"], 2)} for x in lignes.values()),
+                             key=lambda x: (x["nature"] == "rappel", -x["total"])),
+        })
+    return res
+
+
 # --- impôts et cotisations ----------------------------------------------------------------------------------------
 
 def _ratio_imposable(bulletins: list[Bulletin]) -> float:
@@ -244,6 +310,49 @@ def impots(bulletins: list[Bulletin]) -> dict:
             changements.append({"mois": m["mois"], "avant": avant["taux"], "apres": m["taux"],
                                 "par_mois": round((m["taux"] - avant["taux"]) / 100 * m["assiette"], 2)})
     return {"mois": mois, "fin_grille": fin_grille, "changements": changements, "ratio_imposable": round(k, 4)}
+
+
+def cotisations(bulletins: list[Bulletin], familles_config: dict[str, str] | None = None) -> list[dict]:
+    """Par année : cotisations, impôt et CET en euros, leur part de ta rémunération, le taux d'impôt moyen. Puis, sur
+    les mois lus dans les bulletins PDF (le classeur n'a que le total), où vont tes cotisations, famille par famille,
+    et ce que ton employeur paie en plus : le coût de ton travail pour lui."""
+    assiettes = {m["mois"]: m["assiette"] for m in impots(bulletins)["mois"]}
+    res = []
+    for an in par_annee(bulletins):
+        mois = [b for b in bulletins if b.annee == an["annee"]]
+        avec_detail = [b for b in mois if b.detail_cotisations]
+        familles = {f: {"salariale": 0.0, "patronale": 0.0} for f in FAMILLES}
+        lignes: dict[str, dict] = {}
+        for b in avec_detail:
+            for c in b.detail_cotisations:
+                f = famille_de(c.libelle, familles_config)
+                familles[f]["salariale"] += c.salariale
+                familles[f]["patronale"] += c.patronale
+                x = lignes.setdefault(normaliser(c.libelle), {"libelle": c.libelle, "famille": f, "salariale": 0.0, "patronale": 0.0})
+                x["salariale"] += c.salariale
+                x["patronale"] += c.patronale
+        imprimes = [b.patronal for b in avec_detail if b.patronal is not None]
+        patronal = sum(imprimes) if len(imprimes) == len(avec_detail) else sum(f["patronale"] for f in familles.values())
+        remu_detail = sum(remuneration(b) for b in avec_detail)
+        assiette = sum(assiettes.get(b.mois) or 0 for b in mois)
+        r = an["remuneration"]
+        res.append({
+            "annee": an["annee"], "nb_mois": an["nb_mois"], "remuneration": r, "cotisations": an["cotisations"],
+            "impot": an["impot"], "cet": an["cet"], "pour_toi": round(an["net_paye"] - an["frais"], 2),
+            "part_cotisations": round(100 * an["cotisations"] / r, 1) if r > 0 else None,
+            "part_impot": round(100 * an["impot"] / r, 1) if r > 0 else None,
+            "taux_impot": round(100 * an["impot"] / assiette, 1) if assiette > 0 else None,
+            "cotisations_par_mois": round(an["cotisations"] / an["nb_mois"], 2),
+            "impot_par_mois": round(an["impot"] / an["nb_mois"], 2),
+            "detail": {
+                "mois": len(avec_detail), "remuneration": round(remu_detail, 2), "patronal": round(patronal, 2),
+                "cout_employeur": round(remu_detail + patronal, 2),
+                "familles": {f: {k: round(v, 2) for k, v in x.items()} for f, x in familles.items() if x["salariale"] or x["patronale"]},
+                "lignes": sorted(({**x, "salariale": round(x["salariale"], 2), "patronale": round(x["patronale"], 2)}
+                                  for x in lignes.values()), key=lambda x: -(x["salariale"] + x["patronale"])),
+            } if avec_detail else None,
+        })
+    return res
 
 
 def partage(annee: dict) -> dict:

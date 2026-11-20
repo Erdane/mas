@@ -59,3 +59,28 @@ def nature_de(libelle: str, corrections: dict[str, str] | None = None) -> str:
         if re.search(motif, cle):
             return nature
     return "autre"
+
+
+# Les familles de cotisations, d'après le libellé de la ligne (la première qui convient)
+FAMILLES = {
+    "csg": "CSG et CRDS",
+    "retraite": "Retraite",
+    "sante": "Santé et prévoyance",
+    "chomage": "Chômage",
+    "autre": "Autres (famille, accidents du travail, formation…)",
+}
+REGLES_FAMILLES = [
+    ("csg", r"\bCSG\b|\bCRDS\b|C\.?S\.?G"),
+    ("chomage", r"CHOMAGE|ASSURANCE CHOM|\bAGS\b|\bAPEC\b"),
+    ("retraite", r"VIEIL|RETRAITE|\bRET\b|ARRCO|AGIRC|IRCANTEC|PENSION|\bCNAV\b|\bTRANCHE\b"),
+    ("sante", r"MALADIE|\bMAL\b|MUTUELLE|PREVOYANCE|INVAL|\bINV\b|DECES|SANTE|INCAPACIT|FRAIS DE SOINS"),
+]
+
+
+def famille_de(libelle: str, corrections: dict[str, str] | None = None) -> str:
+    """`corrections` : {mot du libellé: famille}, venues de config.yaml (`paie.familles`) ; la plus longue l'emporte."""
+    cle = normaliser(libelle)
+    for mot, famille in sorted((corrections or {}).items(), key=lambda x: -len(x[0])):
+        if normaliser(mot) and normaliser(mot) in cle:
+            return famille if famille in FAMILLES else "autre"
+    return next((f for f, motif in REGLES_FAMILLES if re.search(motif, cle)), "autre")
