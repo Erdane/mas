@@ -507,6 +507,7 @@ inventé pour un test qui se trouve aussi dans ton coffre), change le nom dans l
 | `mas analyser ENTRÉE` | anonymise, vérifie, analyse, écrit un rapport daté dans `rapports/` et l'ouvre | `--no-ai`, `--no-open`, `--sortie FICHIER.md`, `--oui` |
 | `mas exporter RAPPORT.md` | régénère les pages HTML d'un rapport existant, sans rappeler l'IA (à partir de `rapport.json` ; sans lui, simple mise en page du Markdown) | `-c` |
 | `mas payslips` | tes fiches de paie (`fiches_de_paie/`, et un classeur en complément), anonymisées puis lues sans IA : leur page, et celle qui les croise avec ton dernier rapport de budget | `--budget RAPPORT.json`, `--alone`, `--refresh-prices`, `--no-open` |
+| `mas share RAPPORT_anonyme` | sert un rapport anonyme et ses pages (détail, paie, croisée) sur `127.0.0.1`, rien d'autre : pour tes autres appareils, mets un relais devant (`tailscale serve`…) ; visites notées dans `rapports/partage.jsonl` | `--port`, `--folder` |
 | `mas coffre` | table pseudonymes → vraies valeurs (local) | |
 | `mas generer` | relevés synthétiques (PDF + vérité JSON) | `--n`, `--sortie`, `--graine` |
 | `mas optimiser` | optimise les agents avec GEPA | `--regenerer` |
@@ -610,6 +611,7 @@ src/mas/
   export.py             mise en page simple d'un rapport Markdown (anciens rapports)
   suivi.py              durées, tokens et coût estimé d'une analyse
   sans_ia.py            mas analyser --no-ai : catégories par mots-clés, constats calculés
+  partage.py            mas share : un rapport anonyme servi en local, liste fermée de pages
   cli.py                commandes mas ..., chargement du .env
 tests/                  faux LLM, relevés factices (BRED, Boursorama, une famille de mise en page
                         chacun), lecture, budget, catégories,

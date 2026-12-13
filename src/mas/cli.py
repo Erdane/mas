@@ -575,5 +575,34 @@ def structure(
         console.print(ligne, markup=False, highlight=False, soft_wrap=True)
 
 
+@app.command()
+def share(
+    rapport: str = typer.Argument(..., help="Nom du rapport anonyme, sans .html (ex. rapport_2026-11-01_1430_anonyme)"),
+    port: int = typer.Option(3006, "--port", help="Port local (127.0.0.1 seulement)"),
+    folder: Path = typer.Option(Path("rapports"), "--folder", help="Dossier des rapports"),
+):
+    """Sert un rapport anonyme et ses pages (détail, paie, croisée) sur 127.0.0.1, rien d'autre.
+
+    Pour tes autres appareils, mets un relais devant (« tailscale serve », par exemple).
+
+    Chaque visite est notée dans <dossier>/partage.jsonl. Ctrl+C pour arrêter.
+    """
+    from .partage import serveur
+
+    try:
+        http, table = serveur(folder, rapport, port)
+    except (ValueError, FileNotFoundError) as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1)
+    console.print(f"Partage de {rapport} sur http://127.0.0.1:{http.server_port} : " + ", ".join(table),
+                  markup=False, highlight=False, soft_wrap=True)
+    try:
+        http.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        http.server_close()
+
+
 if __name__ == "__main__":
     app()
