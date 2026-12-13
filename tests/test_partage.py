@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -25,6 +26,17 @@ def _get(port, chemin, entetes=None):
             return r.status, r.read().decode(), dict(r.headers)
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode(), dict(e.headers)
+
+
+def _journal(dossier, n):
+    """Les n premières visites notées : le serveur les écrit juste après sa réponse, dans son propre fil."""
+    fichier = dossier / "partage.jsonl"
+    for _ in range(100):
+        lignes = fichier.read_text(encoding="utf-8").splitlines() if fichier.exists() else []
+        if len(lignes) >= n:
+            return [json.loads(l) for l in lignes]
+        time.sleep(0.02)
+    raise AssertionError(f"{len(lignes)} visite(s) notée(s) au lieu de {n}")
 
 
 @pytest.fixture
@@ -58,12 +70,33 @@ def test_rien_d_autre_n_est_servi(en_service):
         assert _get(port, chemin)[0] == 404, chemin
 
 
+def test_page_retiree_pendant_le_service(en_service):
+    port, _, dossier = en_service
+    (dossier / f"{NOM}_paie.html").unlink()
+    assert _get(port, f"/{NOM}_paie.html")[0] == 404
+    assert [l["s"] for l in _journal(dossier, 1)] == [404]
+
+
+def test_port_deja_pris(tmp_path):
+    from typer.testing import CliRunner
+
+    from mas.cli import app
+
+    _rapport(tmp_path)
+    http, _ = serveur(tmp_path, NOM, 0)
+    try:
+        r = CliRunner().invoke(app, ["share", NOM, "--folder", str(tmp_path), "--port", str(http.server_port)])
+    finally:
+        http.server_close()
+    assert r.exit_code == 1 and "port déjà pris" in " ".join(r.output.split()), r.output
+
+
 def test_journal_des_visites(en_service):
     port, _, dossier = en_service
     _get(port, f"/{NOM}_paie.html", {"X-Forwarded-For": "100.101.102.103"})
     _get(port, "/inconnue")
     _get(port, "/sante")
-    lignes = [json.loads(l) for l in (dossier / "partage.jsonl").read_text(encoding="utf-8").splitlines()]
+    lignes = _journal(dossier, 2)
     assert [(l["p"], l["src"], l["s"]) for l in lignes] == [
         (f"/{NOM}_paie.html", "tailscale", 200), ("/inconnue", "local", 404)]
 

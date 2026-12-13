@@ -59,10 +59,13 @@ def gestionnaire(table: dict[str, Path], journal: Path | None):
             chemin = self.path.split("?", 1)[0]
             if chemin == "/sante":
                 statut, contenu, type_ = 200, b"ok", "text/plain; charset=utf-8"
-            elif chemin in table:
-                statut, contenu, type_ = 200, table[chemin].read_bytes(), "text/html; charset=utf-8"
             else:
                 statut, contenu, type_ = 404, "Page inconnue.".encode(), "text/plain; charset=utf-8"
+                if chemin in table:
+                    try:                                    # retirée depuis le démarrage : 404, et la visite est notée
+                        statut, contenu, type_ = 200, table[chemin].read_bytes(), "text/html; charset=utf-8"
+                    except OSError:
+                        pass
             self.send_response(statut)
             self.send_header("Content-Type", type_)
             self.send_header("Content-Length", str(len(contenu)))

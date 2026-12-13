@@ -4,6 +4,7 @@ Une ligne par commit, écrite par Claude à partir des changements.
 
 ## 2026-12-13
 
+- Améliore la gestion des erreurs du serveur de partage
 - Ajoute la commande share pour partager tes rapports anonymes localement
 - Améliore l'anonymisation des numéros collés à la date par les banques
 

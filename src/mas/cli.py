@@ -594,6 +594,9 @@ def share(
     except (ValueError, FileNotFoundError) as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1)
+    except OSError as e:
+        console.print(f"[red]Impossible d'écouter sur 127.0.0.1:{port} ({e.strerror or e}) : port déjà pris ?[/red]")
+        raise typer.Exit(1)
     console.print(f"Partage de {rapport} sur http://127.0.0.1:{http.server_port} : " + ", ".join(table),
                   markup=False, highlight=False, soft_wrap=True)
     try:
