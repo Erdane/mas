@@ -60,6 +60,44 @@ def test_nom_colle_par_la_banque(config):
     assert Verificateur(config.verification, [("Léa Roy", "PERSON")]).verifier("CB ROYALEAROMES", []) == []
 
 
+def test_nom_colle_a_une_date(config):
+    # Paiement par carte : la banque colle le commerçant à la date (« CARTE03/06/26NOM »)
+    texte = "| 03/06 | CARTE03/06/26DUPONT CB*1234 | 12,00 | |"
+    v = Verificateur(config.verification, [("Jean Dupont", "PERSON")])
+    assert {f.entite for f in v.verifier(texte, [])} == {"PERSON"}
+    r = Anonymiseur(config.anonymisation, Coffre(None), [("Jean Dupont", "PERSON")]).anonymiser(texte)
+    assert "dupont" not in r.texte.lower() and "CARTE03/06/26[PERSONNE_" in r.texte, r.texte
+    assert v.verifier(r.texte, []) == []
+    # Une valeur déjà masquée ailleurs (coffre) est repérée collée à la date, puis masquée à son tour
+    collee = "| 05/06 | CARTE05/06/26BELLAVUE CB*1234 | 8,00 | |"
+    fuites = Verificateur(config.verification, []).verifier(collee, ["Bellavue"])
+    assert [f.valeur for f in fuites] == ["BELLAVUE"]
+    r = Anonymiseur(config.anonymisation, Coffre(None)).anonymiser(collee, [("Bellavue", "PERSON")])
+    assert "bellavue" not in r.texte.lower() and "CARTE05/06/26[PERSONNE_" in r.texte, r.texte
+    # Mot entier seulement : une lettre collée n'est pas le même mot
+    assert Verificateur(config.verification, []).verifier("CARTE05/06/26BELLAVUES CB", ["Bellavue"]) == []
+
+
+def test_numeros_longs_et_fin_de_carte(config):
+    texte = ("| 11/06 | ECHPRET:12345678901234567890 | 438,00 | |\n"
+             "| 12/06 | PRLV SEPA ASSURANCE contrat0000123456789 | 40,00 | |\n"
+             "| 13/06 | CARTE12/06/26BOULANGERIE CB*1234 | 4,20 | |\n"
+             "| 14/06 | Carte 7654321 presse le 13/06/26 / ref cb.xxxxx5678 | 7,50 | |")
+    r = Anonymiseur(config.anonymisation, Coffre(None)).anonymiser(texte)
+    for secret in ["12345678901234567890", "0000123456789", "CB*1234", "xxxxx5678"]:
+        assert secret not in r.texte, (secret, r.texte)
+    # Ce qui sert à l'analyse reste lisible : mots-clés, commerçants, montants, n° d'opération à 7 chiffres
+    for visible in ["ECHPRET:", "ASSURANCE contrat", "BOULANGERIE CB*", "Carte 7654321 presse", "438,00", "13/06/26"]:
+        assert visible in r.texte, (visible, r.texte)
+    assert "[REF_" in r.texte and "[CARTE_" in r.texte
+
+
+def test_valeurs_du_coffre_sans_lettre_ni_chiffre_ignorees(config):
+    # Un morceau de tableau entré dans le coffre ne doit pas faire de chaque tableau une fuite
+    v = Verificateur(config.verification, [])
+    assert v.verifier("| Poste | Montant |\n|---|---:|", ["|---|---:|", "' , '"]) == []
+
+
 def test_nom_de_famille_seul(config):
     texte = ("| 30/01 | Virement automatique 1234567 DUPONT ech 150126 | 70,00 | |\n"
              "| 02/02 | CB jean.dupont@example.com | 5,00 | |")

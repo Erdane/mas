@@ -92,6 +92,12 @@ def test_analyse_dans_le_compteur_de_tokens(config, jeu_anonymise, monkeypatch):
     assert faux.appels > 0 and orchestrateur.lm is faux
 
 
+def test_cle_libelle_fin_de_carte_masquee():
+    # Fin de carte en clair ou pseudonymisée : la même dépense garde la même clé
+    assert cle_libelle("CARTE03/06/26NETFLIX CB*[CARTE_1]") == cle_libelle("CARTE04/07/26NETFLIX CB*1234")
+    assert cle_libelle("ECHPRET:[REF_4]") == cle_libelle("ECHPRET:[REF_9]")
+
+
 def test_cle_libelle_sans_references_ni_dates_collees():
     # Un loyer dont chaque virement porte un identifiant différent reste une seule dépense
     assert cle_libelle("Virement instantané émis a1b2c3d residence [PERSONNE_3] loyer [PERSONNE_1]") \

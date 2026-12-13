@@ -50,8 +50,9 @@ class Verificateur:
                     fuites.add(Fuite(entite, m.group(0).strip(), "regex"))
 
         # Toute valeur déjà pseudonymisée ailleurs ne doit pas réapparaître en clair
+        # (une valeur sans lettre ni chiffre, morceau de tableau entré un jour dans le coffre, n'est pas cherchée)
         candidats = list(self.termes) + [
-            (v, "DONNEE_PERSO") for v in valeurs_coffre if len(v.strip()) >= 4
+            (v, "DONNEE_PERSO") for v in valeurs_coffre if len(v.strip()) >= 4 and re.search(r"[^\W_]", v)
         ]
         for valeur, entite in candidats:
             colle = motif_colle(valeur) if entite == "PERSON" else None     # nom collé : « VIRINSTJEANDUPONT »

@@ -33,7 +33,7 @@ def cle_libelle(libelle: str, nb_mots: int = 3) -> str:
     t = re.sub(r"\[(?!PERSONNE_)[A-Z]+_\d+\]", " ", t)        # jetons non-personne
     t = re.sub(r"\[(PERSONNE_\d+)\]", r" \1 ", t)               # garde le bénéficiaire
     t = re.sub(r"^(CARTE|AVOIR|RETRAITDAB)\s?\d{2}/\d{2}/\d{2}", r"\1 ", t)   # « CARTE02/05/26NETFLIX » (Boursorama)
-    t = re.sub(r"\s?\d?CB\*\d+", " ", t)                       # « 2CB*1234 » : la carte, pas le commerçant
+    t = re.sub(r"\s?\d?CB\*\d*", " ", t)                       # « 2CB*1234 », « CB*[CARTE_1] » : la carte
     t = re.sub(r"\b\d{1,2}[/.\-]\d{1,2}(?:[/.\-]\d{2,4})?\b", " ", t)  # dates
     t = re.sub(r"\b(?=[0-9A-F]*\d[0-9A-F]*\d)[0-9A-F]{6,}\b", " ", t)  # identifiants (« E81AEFC »)
     t = re.sub(r"\b([A-Z]{3,})\d+\b", r"\1", t)                # numéro de magasin : « LIDL3604 »

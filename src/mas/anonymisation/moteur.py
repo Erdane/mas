@@ -25,7 +25,7 @@ VARIANTES = {
 def motif_souple(terme: str) -> str:
     """Regex tolérante à la casse, aux accents et aux séparateurs.
 
-    "Jean Dupont" trouve "JEAN  DUPONT" ; "FR76 3000..." trouve "FR7630000..." ;
+    "Jean Dupont" trouve "JEAN  DUPONT" et "26JEAN DUPONT" ; "FR76 3000..." trouve "FR7630000..." ;
     "06 12 34 56 78" trouve "06.12.34.56.78".
     """
     compact = re.sub(r"[\s.\-]", "", terme)
@@ -38,7 +38,10 @@ def motif_souple(terme: str) -> str:
                 morceaux.append(r"[\s\-]+")
             continue
         morceaux.append(_lettre(c))
-    return r"(?<!\w)" + "".join(morceaux) + r"(?!\w)"
+    # Bornes : pas de LETTRE autour, mais un chiffre collé est permis. Les banques collent le commerçant
+    # à la date (« CARTE03/06/26DUPONT ») : avec \w, le chiffre faisait rater le nom, ici comme dans le
+    # vérificateur. « DUPONTEL » reste ignoré : seul le mot entier compte.
+    return r"(?<![^\W\d_])" + "".join(morceaux) + r"(?![^\W\d_])"
 
 
 def _lettre(c: str) -> str:

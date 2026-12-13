@@ -2,6 +2,10 @@
 
 Une ligne par commit, écrite par Claude à partir des changements.
 
+## 2026-12-13
+
+- Améliore l'anonymisation des numéros collés à la date par les banques
+
 ## 2026-11-20
 
 - Affiche tes primes en détail et où vont tes cotisations par famille

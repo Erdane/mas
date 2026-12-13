@@ -250,10 +250,27 @@ def construire_reconnaisseurs(liste_blanche: list[str]) -> list[EntityRecognizer
             score=0.9,
             nom="carte_luhn_fr",
         ),
+        # Fin du numéro de carte imprimée par la banque : « CB*1234 », « cb.xxxxx1234 »
+        RegexGroupeRecognizer(
+            "CREDIT_CARD",
+            r"\bCB[*.]\s?X{0,8}(\d{4})(?!\d)",
+            groupe=1,
+            flags=re.IGNORECASE,
+            score=0.9,
+            nom="fin_de_carte",
+        ),
         RegexGroupeRecognizer(
             "FR_TELEPHONE",
             MOTIF_TELEPHONE,
             score=0.8,
+        ),
+        # Numéro de 10 chiffres ou plus : contrat, prêt, mandat, référence fiscale (« ECHPRET:1234567890… »,
+        # « contrat0000123456… »). Les numéros d'opération des banques (7 chiffres) restent lisibles.
+        RegexGroupeRecognizer(
+            "FR_REFERENCE_MANDAT",
+            r"(?<!\d)\d{10,}(?!\d)",
+            score=0.6,
+            nom="numero_long",
         ),
         RegexGroupeRecognizer(
             "FR_RIB",
